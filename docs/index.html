@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Try Backbone.Highway routes and inspect the callback sequence, then read the v2 API with its source.">
+  <title>Backbone.Highway · Route guide</title>
+  <style>
+    :root { color-scheme: light; --paper:#f8f6ef; --ink:#132a32; --teal:#086253; --line:#b6c8c0; }
+    * { box-sizing:border-box; }
+    body { margin:0; color:var(--ink); background:var(--paper); font:1rem/1.6 system-ui,sans-serif; }
+    main { max-width:67rem; padding:0 clamp(1rem,5vw,4rem) 4rem; margin:auto; }
+    header, .topline, nav { display:flex; flex-wrap:wrap; align-items:center; gap:0.65rem; }
+    header { justify-content:space-between; padding:1.35rem 0; border-bottom:1px solid var(--ink); }
+    .wordmark { font-weight:800; letter-spacing:-.03em; }
+    .wordmark::before { content:""; display:inline-block; width:1.2em; height:.85em; margin-right:.6em;
+      background:linear-gradient(to bottom,var(--teal) 42%,transparent 42% 58%,var(--teal) 58%); transform:skew(-22deg); }
+    h1 { font-size:clamp(2.2rem,6.6vw,4.4rem); line-height:1.08; letter-spacing:-.055em; margin:2.8rem 0 .75rem; }
+    h2 { margin:2.8rem 0 1rem; line-height:1.2; font-size:1.65rem; letter-spacing:-.035em; }
+    p { max-width:65ch; margin:.6em 0; }
+    code,pre,output { font-family:ui-monospace,Consolas,monospace; }
+    pre { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--ink); color:#e7fff5; padding:1rem; border-radius:.4rem; line-height:1.5; font-size:.91rem; }
+    code { overflow-wrap:anywhere; }
+    .topline { justify-content:space-between; margin-bottom:1.15rem; }
+    .board { padding:clamp(1rem,3vw,2rem); margin:1.8rem 0; background:#fff; border:1px solid var(--line); border-radius:.55rem; }
+    .label { font-size:.77rem; text-transform:uppercase; font-weight:700; letter-spacing:.12em; color:var(--teal); }
+    button, summary { cursor:pointer; font:inherit; }
+    button { border:1px solid var(--teal); color:var(--teal); background:white; border-radius:.35rem; padding:.55rem .95rem; min-height:44px; font-weight:600; }
+    button:hover,button[aria-pressed=true] { color:white; background:var(--teal); }
+    :focus-visible { outline:3px solid #d95a15; outline-offset:3px; }
+    .result { margin-top:1.35rem; padding-top:1rem; border-top:1px solid var(--line); }
+    output { display:block; font-size:1.1rem; overflow-wrap:anywhere; }
+    #trace { color:var(--teal); font-weight:600; }
+    summary { font-weight:600; padding:.8rem 0; }
+    details { border-top:1px solid var(--line); }
+    details:last-child { border-bottom:1px solid var(--line); }
+    details pre { max-height:26rem; overflow:auto; }
+    @media (max-width:34rem) { nav > button { flex:1 1 43%; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header><span class="wordmark">Backbone.Highway</span><span class="label">v<%= htmlWebpackPlugin.options.release %> · source guide</span></header>
+    <h1>Follow a route.</h1>
+    <p>Choose a destination to run the router. Watch the URL, the captured values and the order in which the middleware and action finish.</p>
+    <section class="board" aria-label="Interactive routes">
+      <div class="topline"><span class="label">Live example</span><code>pushState: false</code></div>
+      <nav aria-label="Demo destinations">
+        <button type="button" data-route="home">Home</button>
+        <button type="button" data-route="profile">User 42</button>
+        <button type="button" data-route="invoice">Invoice 81</button>
+        <button type="button" data-route="missing">Missing page</button>
+      </nav>
+      <div class="result" aria-live="polite" aria-atomic="true">
+        <output id="result">Starting the router…</output>
+        <p id="trace"></p>
+        <p id="note"></p>
+      </div>
+      <pre><code id="call"></code></pre>
+      <noscript>Enable JavaScript to run the example. The API below works without it.</noscript>
+    </section>
+    <h2>Start with a named route</h2>
+    <pre><code>import highway from 'backbone-highway'
+
+highway.route({
+  name: 'profile',
+  path: '/users/:id',
+  action (state) {
+    console.log(state.params.id)
+    state.resolve()
+  }
+})
+highway.start({ pushState: false })
+highway.go({ name: 'profile', params: { id: 42 } })</code></pre>
+    <p>Version 2 returns a boolean from <code>go</code>, not the result of the action. Call <code>state.resolve()</code> when the action finishes, or <code>state.reject(error)</code> on failure. Put work that depends on successful completion in <code>after</code>.</p>
+    <h2>API and annotated source</h2>
+    <p>Expand a method to see its implementation from the same checkout as this demo.</p>
+    <section aria-label="Router methods">
+      <%= htmlWebpackPlugin.options.methods %>
+    </section>
+  </main>
+</body>
+</html>

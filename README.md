@@ -15,6 +15,18 @@ Added functionalities compared to the `Backbone.Router` are:
  * Before/After event triggers distributed using an event aggregator
  * Async flow control using JavaScript `Promise`
 
+## Interactive guide
+
+After installing the project dependencies, run `npm run docs` to build the
+current v2 demo and annotated methods into `build/highway/`. To try the static
+output locally, run `python -m http.server 8080 --bind 127.0.0.1 --directory build/highway`
+and open <http://127.0.0.1:8080/>. Choose User 42, then Invoice 81 and Missing
+page. Watch the order of callbacks and compare the URL before and after the
+unknown route. Browser back and forward use hash fragments, so a deployed copy
+can live in a subdirectory without a fallback server.
+
+The build is local. It does not update the `gh-pages` branch or publish a release.
+
 ## Installation
 
 ```bash
