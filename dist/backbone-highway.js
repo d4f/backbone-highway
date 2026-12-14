@@ -35,14 +35,15 @@ function createStore () {
   }
 
   function find (search) {
-    if (search.path) {
-      var options = get('options');
-      search.path = search.path.replace(options.root, '').replace(/^(\/|#)/, '');
+    if (_.isString(search.path)) {
+      var options = get('options') || {};
+      search.path = search.path.replace(options.root || '', '').replace(/^(\/|#)/, '');
     }
 
-    return _.find(data, function (route) {
-      return search.name === route.get('name') || (route.pathRegExp && route.pathRegExp.test(search.path))
-    })
+    if (_.has(data, search.name)) { return data[search.name] }
+    if (!_.isString(search.path)) { return }
+
+    return _.find(data, function (route) { return route.pathRegExp && route.pathRegExp.test(search.path); })
   }
 
   function remove (search) {
@@ -60,7 +61,9 @@ function createStore () {
     var controllers = {};
 
     _.forEach(data, function (route, name) {
-      routes[route.get('path')] = name;
+      var path = route.get('path');
+      // Object keys would silently turn RegExp instances into strings.
+      if (!_.isRegExp(path)) { routes[path] = name; }
     });
 
     _.forEach(data, function (route, name) {
@@ -68,6 +71,10 @@ function createStore () {
     });
 
     return _.extend({ routes: routes }, controllers)
+  }
+
+  function getRoutes () {
+    return _.filter(data, function (route) { return route.get('path') != null; })
   }
 
   function getLastRoute () {
@@ -85,6 +92,7 @@ function createStore () {
     find: find,
     remove: remove,
     getDefinitions: getDefinitions,
+    getRoutes: getRoutes,
     getLastRoute: getLastRoute,
     setLastRoute: setLastRoute
   }
@@ -92,12 +100,31 @@ function createStore () {
 
 var store = createStore();
 
+// Backbone has no unroute method. Track only handlers created by this router,
+// so rebuilding it cannot leave a deleted pattern active or remove other routers.
+var ownedHandlers = [];
+
+function register (router, route) {
+  router.route(route.get('path'), route.get('name'), route.get('action'));
+  ownedHandlers.push(Backbone.history.handlers[0]);
+}
+
 var BackboneRouter = {
+  register: register,
+
   create: function create () {
-    var Router = Backbone.Router.extend(
-      store.getDefinitions()
-    );
-    return new Router()
+    var history = Backbone.history;
+    history.handlers = _.difference(history.handlers, ownedHandlers);
+    ownedHandlers = [];
+    var definitions = store.getDefinitions();
+    var Router = Backbone.Router.extend(_.omit(definitions, 'routes'));
+    var router = new Router();
+
+    // Bind both kinds of paths in a single pass. Backbone prepends handlers,
+    // so the first declaration wins even when string and RegExp paths overlap.
+    router.routes = definitions.routes;
+    _.each(store.getRoutes().reverse(), function (route) { return register(router, route); });
+    return router
   },
 
   start: function start (options) {
@@ -200,6 +227,9 @@ Route.prototype = {
     var params = ref.params;
     var query = ref.query;
 
+    if (_.isRegExp(this.get('path'))) {
+      throw new Error('[ highway.go ] A RegExp route needs a concrete path')
+    }
     return urlComposer.build({ path: this.get('path'), params: params, query: query })
   },
 
@@ -216,8 +246,11 @@ Route.prototype = {
         path = path.replace(/^(\/|#)/, '');
       }
 
-      // Create regex from path
-      this.pathRegExp = urlComposer.regex(path);
+      // A shared pattern must produce the same result on every test and exec.
+      if (_.isRegExp(path) && (path.global || path.sticky)) {
+        throw new Error('[ highway ] A route cannot use a stateful RegExp (g or y)')
+      }
+      this.pathRegExp = _.isRegExp(path) ? path : urlComposer.regex(path);
 
       // Reset path after modifying it
       this.set('path', path);
@@ -248,8 +281,8 @@ Route.prototype = {
       var args = [], len = arguments.length;
       while ( len-- ) args[ len ] = arguments[ len ];
 
-      // Convert args to object
-      var params = urlComposer.params(path, args);
+      // Native Backbone RegExp routes have positional captures, not named tokens.
+      var params = _.isRegExp(path) ? args : urlComposer.params(path, args);
 
       // Create promise for async handling of controller execution
       return new Promise(function (resolve, reject) {
@@ -382,11 +415,7 @@ var highway = {
     // Check if Backbone.Router is already started
     if (this.router && route.get('path')) {
       // Dynamically declare route to Backbone.Router
-      this.router.route(
-        route.get('path'),
-        route.get('name'),
-        route.get('action')
-      );
+      BackboneRouter.register(this.router, route);
     }
 
     return route
@@ -400,12 +429,7 @@ var highway = {
 
     if (!route) { return }
 
-    // Unregister route from Backbone.Router
-    delete this.router.routes[route.get('path')];
-    delete this.router[route.get('name')];
-
-    // Create new router instance from modified route definitions
-    this.router = BackboneRouter.create();
+    if (this.router) { this.router = BackboneRouter.create(); }
 
     return route
   },
@@ -419,9 +443,10 @@ var highway = {
       throw new Error('[ highway.go ] Navigate object is missing a "name" or "path" key')
     }
 
-    // Transform route name to navigate object definition
-    if (_.isString(to)) {
-      to = { name: to };
+    // Normalize without storing a generated path on the caller's object.
+    to = _.isString(to) ? { name: to } : _.clone(to);
+    if (to.path != null && !_.isString(to.path)) {
+      throw new Error('[ highway.go ] Expected a concrete path string')
     }
 
     // Find the route instance
@@ -433,8 +458,12 @@ var highway = {
       return false
     }
 
+    if (_.isRegExp(route.get('path')) && to.path != null && !route.pathRegExp.test(to.path)) {
+      throw new Error('[ highway.go ] The concrete path does not match the route')
+    }
+
     // Parse the route path passing in arguments
-    if (!to.path) {
+    if (to.path == null) {
       to.path = route.parse({ params: to.args || to.params, query: to.query });
     }
 

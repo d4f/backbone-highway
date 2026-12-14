@@ -75,11 +75,7 @@ const highway = {
     // Check if Backbone.Router is already started
     if (this.router && route.get('path')) {
       // Dynamically declare route to Backbone.Router
-      this.router.route(
-        route.get('path'),
-        route.get('name'),
-        route.get('action')
-      )
+      BackboneRouter.register(this.router, route)
     }
 
     return route
@@ -93,12 +89,7 @@ const highway = {
 
     if (!route) return
 
-    // Unregister route from Backbone.Router
-    delete this.router.routes[route.get('path')]
-    delete this.router[route.get('name')]
-
-    // Create new router instance from modified route definitions
-    this.router = BackboneRouter.create()
+    if (this.router) this.router = BackboneRouter.create()
 
     return route
   },
@@ -112,9 +103,10 @@ const highway = {
       throw new Error('[ highway.go ] Navigate object is missing a "name" or "path" key')
     }
 
-    // Transform route name to navigate object definition
-    if (_.isString(to)) {
-      to = { name: to }
+    // Normalize without storing a generated path on the caller's object.
+    to = _.isString(to) ? { name: to } : _.clone(to)
+    if (to.path != null && !_.isString(to.path)) {
+      throw new Error('[ highway.go ] Expected a concrete path string')
     }
 
     // Find the route instance
@@ -126,8 +118,12 @@ const highway = {
       return false
     }
 
+    if (_.isRegExp(route.get('path')) && to.path != null && !route.pathRegExp.test(to.path)) {
+      throw new Error('[ highway.go ] The concrete path does not match the route')
+    }
+
     // Parse the route path passing in arguments
-    if (!to.path) {
+    if (to.path == null) {
       to.path = route.parse({ params: to.args || to.params, query: to.query })
     }
 

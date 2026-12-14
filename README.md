@@ -84,7 +84,25 @@ highway.route({
 A route is at least composed of a `name`, `path` and `action`, like it is shown the example above.
 The `name` and `path` need to be uniq to prevent conflicting routes which can lead to unexpected behavior.
 
-*Note: The path of the route needs to be declared with a leading slash to properly work in `highway`. For now, the regular expression format has not been tested, it may or may not work.*
+String paths begin with a slash. A native RegExp instead matches Backbone's
+fragment **without** the leading slash. Its captures are passed in order as
+an array in `state.params`. For example:
+
+```js
+highway.route({
+  name: 'invoice',
+  path: /^invoice\/(\d+)$/,
+  action (state) {
+    console.log(state.params[0]) // '42'
+    state.resolve()
+  }
+})
+highway.go({ path: '/invoice/42' })
+```
+
+A pattern cannot generate a URL from a name alone: pass a concrete path.
+Use stateless expressions (no `g` or `y` flags), and include a query suffix
+in your pattern if you intend it to match one.
 
 The `action` needs to be a `function` which will receive an `Object` as its only argument.
 This `state` object will contain:
