@@ -14,6 +14,7 @@
     "build": "rollup -c rollup.config.js && NODE_ENV=production rollup -c rollup.config.js",
     "lint": "standard --verbose src/**/*.js test/**/*.js | snazzy",
     "lint-fix": "standard --fix src/**/*.js test/**/*.js",
+    "pretest": "rollup -c rollup.config.js",
     "test": "karma start karma.conf.js"
   },
   "dependencies": {

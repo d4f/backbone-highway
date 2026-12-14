@@ -29,3 +29,14 @@ Please do not be afraid of contributing code, make sure it follows these rules:
 * An overview or context is provided as body of the Pull Request. It does not need to be too extensive.
 
 Extra points if your code comes with tests!
+
+#### Running the browser tests
+
+Use `npm install --ignore-scripts --legacy-peer-deps` with a current npm
+version, then `npm test`. This builds the development bundle from the source
+and exercises its public API in a headless browser. No global installation is
+required. Set `CHROME_BIN` to your installed Chrome or Chromium-based browser
+if Karma cannot locate it. The test server listens on loopback only.
+
+The tests cover navigation, route registration and removal, query parameters,
+and the v2 callback contract for asynchronous middleware and actions.

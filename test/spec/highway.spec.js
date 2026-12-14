@@ -1,5 +1,4 @@
 const assert = require('assert')
-// const defer = require('lodash/defer')
 const isFunction = require('lodash/isFunction')
 const isObject = require('lodash/isObject')
 
@@ -145,6 +144,94 @@ describe('Backbone.Highway', () => {
       assert.equal(highway.router[routeName], undefined)
       assert.equal(highway.router.routes[routePath], undefined)
     }
+  })
+
+  it('rejects duplicate names without replacing the original route', () => {
+    const original = highway.store.find({ name: 'profile' })
+    assert.throws(() => highway.route(definitions.profile), /already declared/)
+    assert.strictEqual(highway.store.find({ name: 'profile' }), original)
+  })
+
+  it('rejects invalid navigation and distinguishes unknown routes', () => {
+    assert.throws(() => highway.go(null), /string or an object/)
+    assert.throws(() => highway.go({}), /missing a "name" or "path"/)
+    const previous = location.href
+    assert.strictEqual(highway.go('unregistered'), false)
+    assert.strictEqual(location.href, previous)
+  })
+
+  it('updates the address silently when trigger is disabled', () => {
+    let calls = 0
+    highway.route({
+      name: 'silent',
+      path: '/silent/:id',
+      action (state) {
+        calls++
+        state.resolve()
+      }
+    })
+    assert.strictEqual(highway.go({ name: 'silent', params: { id: 8 }, trigger: false }), true)
+    assert.strictEqual(location.pathname, '/silent/8')
+    assert.strictEqual(calls, 0)
+    assert.strictEqual(highway.go({ path: '/silent/9' }), true)
+    assert.strictEqual(calls, 1)
+  })
+
+  it('waits for v2 middleware and action callbacks in order', () => {
+    const calls = []
+    let proceed
+    const route = highway.route({
+      name: 'ordered',
+      path: '/ordered/:id',
+      before: [state => {
+        calls.push('before:' + state.params.id)
+        proceed = state.resolve
+      }],
+      action (state) {
+        calls.push('action:' + state.params.id)
+        state.resolve()
+      },
+      after: [state => {
+        calls.push('after:' + state.params.id)
+        state.resolve()
+      }]
+    })
+    const pending = route.execute('42')
+    assert.deepStrictEqual(calls, ['before:42'])
+    proceed()
+    return pending.then(() => {
+      assert.deepStrictEqual(calls, ['before:42', 'action:42', 'after:42'])
+    })
+  })
+
+  it('does not execute the controller or after hooks after a rejected before hook', () => {
+    const calls = []
+    const errors = []
+    const route = highway.route({
+      name: 'guarded',
+      path: '/guarded',
+      before: [state => state.reject(new Error('denied'))],
+      action (state) {
+        calls.push('action')
+        state.resolve()
+      },
+      after: [state => {
+        calls.push('after')
+        state.resolve()
+      }]
+    })
+    const original = console.error
+    console.error = (label, error) => errors.push(error.message)
+    const restore = () => { console.error = original }
+    return Promise.resolve().then(() => route.execute()).then(() => {
+      restore()
+      assert.deepStrictEqual(calls, [])
+      assert.strictEqual(errors.length, 1)
+      assert.ok(/guarded.*before/.test(errors[0]))
+    }, error => {
+      restore()
+      throw error
+    })
   })
 
   it('should receive query params in route `action` method', (done) => {
