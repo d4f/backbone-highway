@@ -74,8 +74,98 @@ describe('Backbone.Highway', () => {
     assert.ok(isFunction(optionalRoute.get('action')))
   })
 
+  const matches = []
+  it('accepts a RegExp definition before startup', () => {
+    const pattern = /^reports\/(\d+)\/(summary|detail)$/i
+    const route = highway.route({
+      name: 'reports',
+      path: pattern,
+      action (state) {
+        matches.push(state.params)
+        state.resolve()
+      }
+    })
+    assert.strictEqual(route.get('path'), pattern)
+  })
+
+  const fallback = []
+  it('registers a pattern after a more specific string definition', () => {
+    highway.route({
+      name: 'users-fallback',
+      path: /^users\/(.*)$/,
+      action (state) {
+        fallback.push(state.params[0])
+        state.resolve()
+      }
+    })
+  })
+
   it('should start the router using `start` method', () => {
     highway.start()
+  })
+
+  it('preserves declaration order across string and pattern routes', () => {
+    assert.strictEqual(highway.go({ path: '/users/88' }), true)
+    assert.deepStrictEqual(fallback, [])
+    assert.strictEqual(highway.go({ path: '/users/88/detail' }), true)
+    assert.deepStrictEqual(fallback, ['88/detail'])
+    highway.remove({ name: 'users-fallback' })
+  })
+
+  it('uses a concrete path and passes captures in order for pattern routes', () => {
+    assert.strictEqual(highway.go({ path: '/reports/12/summary' }), true)
+    assert.deepStrictEqual(matches, [['12', 'summary']])
+    assert.strictEqual(highway.go({ path: '/reports/not-a-number/detail' }), false)
+    assert.strictEqual(highway.go({ name: 'reports', path: '/Reports/73/detail' }), true)
+    assert.deepStrictEqual(matches, [['12', 'summary'], ['73', 'detail']])
+    assert.throws(() => highway.go('reports'), /concrete path/)
+    assert.throws(() => highway.go({ name: 'reports', path: '/unrelated' }), /does not match/)
+    assert.strictEqual(location.pathname, '/Reports/73/detail')
+  })
+
+  it('registers and removes a dynamic RegExp without leaving a stale history handler', () => {
+    const backbone = require('backbone')
+    const seen = []
+    const external = new backbone.Router()
+    external.route(/^outside$/, 'external', () => seen.push('outside'))
+    highway.route({
+      name: 'invoice',
+      path: /^invoice\/(\d+)$/,
+      action (state) {
+        seen.push(state.params[0])
+        state.resolve()
+      }
+    })
+    assert.strictEqual(highway.go({ path: '/invoice/501' }), true)
+    highway.remove({ name: 'invoice' })
+    assert.strictEqual(highway.go({ path: '/invoice/502' }), false)
+    assert.strictEqual(backbone.history.loadUrl('invoice/503'), false)
+    assert.strictEqual(backbone.history.loadUrl('outside'), true)
+    assert.deepStrictEqual(seen, ['501', 'outside'])
+    assert.strictEqual(highway.go({ path: '/reports/77/detail' }), true)
+    assert.deepStrictEqual(matches[matches.length - 1], ['77', 'detail'])
+  })
+
+  it('matches a root fragment without mutating the navigation object', () => {
+    const to = { name: 'pattern-root', path: '/' }
+    let captures
+    highway.route({
+      name: 'pattern-root',
+      path: /^$/,
+      action (state) {
+        captures = state.params
+        state.resolve()
+      }
+    })
+    assert.strictEqual(highway.go(to), true)
+    assert.deepStrictEqual(to, { name: 'pattern-root', path: '/' })
+    assert.deepStrictEqual(captures, [])
+    highway.remove({ name: 'pattern-root' })
+  })
+
+  it('rejects stateful patterns before registering a handler', () => {
+    assert.throws(() => highway.route({ name: 'global', path: /invoice/g, action () {} }), /stateful/)
+    assert.strictEqual(highway.store.find({ name: 'global' }), undefined)
   })
 
   it('should execute routes using the `go` method', () => {

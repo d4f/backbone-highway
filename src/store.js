@@ -27,14 +27,15 @@ function createStore () {
   }
 
   function find (search) {
-    if (search.path) {
-      const options = get('options')
-      search.path = search.path.replace(options.root, '').replace(/^(\/|#)/, '')
+    if (_.isString(search.path)) {
+      const options = get('options') || {}
+      search.path = search.path.replace(options.root || '', '').replace(/^(\/|#)/, '')
     }
 
-    return _.find(data, route => {
-      return search.name === route.get('name') || (route.pathRegExp && route.pathRegExp.test(search.path))
-    })
+    if (_.has(data, search.name)) return data[search.name]
+    if (!_.isString(search.path)) return
+
+    return _.find(data, route => route.pathRegExp && route.pathRegExp.test(search.path))
   }
 
   function remove (search) {
@@ -52,7 +53,9 @@ function createStore () {
     const controllers = {}
 
     _.forEach(data, (route, name) => {
-      routes[route.get('path')] = name
+      const path = route.get('path')
+      // Object keys would silently turn RegExp instances into strings.
+      if (!_.isRegExp(path)) routes[path] = name
     })
 
     _.forEach(data, (route, name) => {
@@ -60,6 +63,10 @@ function createStore () {
     })
 
     return _.extend({ routes }, controllers)
+  }
+
+  function getRoutes () {
+    return _.filter(data, route => route.get('path') != null)
   }
 
   function getLastRoute () {
@@ -77,6 +84,7 @@ function createStore () {
     find,
     remove,
     getDefinitions,
+    getRoutes,
     getLastRoute,
     setLastRoute
   }

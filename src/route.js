@@ -34,6 +34,9 @@ Route.prototype = {
   },
 
   parse ({ params, query }) {
+    if (_.isRegExp(this.get('path'))) {
+      throw new Error('[ highway.go ] A RegExp route needs a concrete path')
+    }
     return urlComposer.build({ path: this.get('path'), params, query })
   },
 
@@ -48,8 +51,11 @@ Route.prototype = {
         path = path.replace(/^(\/|#)/, '')
       }
 
-      // Create regex from path
-      this.pathRegExp = urlComposer.regex(path)
+      // A shared pattern must produce the same result on every test and exec.
+      if (_.isRegExp(path) && (path.global || path.sticky)) {
+        throw new Error('[ highway ] A route cannot use a stateful RegExp (g or y)')
+      }
+      this.pathRegExp = _.isRegExp(path) ? path : urlComposer.regex(path)
 
       // Reset path after modifying it
       this.set('path', path)
@@ -69,8 +75,8 @@ Route.prototype = {
 
     // Wrap the route action
     return function actionWrapper (...args) {
-      // Convert args to object
-      const params = urlComposer.params(path, args)
+      // Native Backbone RegExp routes have positional captures, not named tokens.
+      const params = _.isRegExp(path) ? args : urlComposer.params(path, args)
 
       // Create promise for async handling of controller execution
       return new Promise((resolve, reject) => {
